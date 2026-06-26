@@ -1,0 +1,1459 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nightcore / Daycore Remix</title>
+  <style>
+    :root {
+      /* dynamic — updated by JS based on slider average */
+      --accent: hsl(270, 100%, 60%);
+      --accent-glow: hsla(270, 100%, 60%, 0.45);
+      --accent-soft: hsla(270, 100%, 60%, 0.12);
+
+      /* black & white base palette */
+      --bg-0: #0a0a0a;
+      --bg-1: #141414;
+      --bg-2: #1c1c1c;
+      --text: #f2f2f2;
+      --text-soft: #b8b8b8;
+      --muted: #6a6a6a;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+
+      --r-sm: 10px;
+      --r-md: 14px;
+      --r-lg: 20px;
+      --ease: cubic-bezier(0.4, 0, 0.2, 1);
+
+      /* Smooth interpolation between purple and orange. */
+      transition: --accent 0.5s var(--ease), --accent-glow 0.5s var(--ease), --accent-soft 0.5s var(--ease);
+    }
+
+    @property --accent { syntax: '<color>'; inherits: true; initial-value: hsl(270, 100%, 60%); }
+    @property --accent-glow { syntax: '<color>'; inherits: true; initial-value: hsla(270, 100%, 60%, 0.45); }
+    @property --accent-soft { syntax: '<color>'; inherits: true; initial-value: hsla(270, 100%, 60%, 0.12); }
+    @property --pos { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
+
+    * { box-sizing: border-box; }
+
+    html, body { height: 100%; }
+
+    body {
+      margin: 0;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background:
+        radial-gradient(1200px 600px at 20% 0%, var(--accent-soft), transparent 60%),
+        radial-gradient(900px 500px at 100% 100%, rgba(255, 255, 255, 0.025), transparent 60%),
+        var(--bg-0);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      font-feature-settings: "ss01", "cv11";
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      text-rendering: optimizeLegibility;
+      letter-spacing: -0.005em;
+      transition: background 0.6s var(--ease);
+    }
+
+    .app {
+      width: 100%;
+      max-width: 540px;
+      background: linear-gradient(180deg, var(--bg-1), var(--bg-2));
+      border: 1px solid var(--border);
+      border-radius: var(--r-lg);
+      padding: 30px 28px;
+      box-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.04) inset,
+        0 30px 80px -20px rgba(0, 0, 0, 0.6),
+        0 0 0 1px rgba(0, 0, 0, 0.2);
+      animation: rise 0.7s var(--ease) both;
+    }
+
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(12px) scale(0.985); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    h1 {
+      margin: 0 0 4px;
+      font-size: 26px;
+      font-weight: 500;
+      letter-spacing: 0.2px;
+      text-transform: lowercase;
+    }
+
+    .sub {
+      margin: 0 0 22px;
+      color: var(--text-soft);
+      font-size: 13px;
+      font-style: italic;
+      text-transform: lowercase;
+    }
+
+    .drop {
+      position: relative;
+      border: 1.5px dashed var(--border-strong);
+      border-radius: var(--r-md);
+      padding: 30px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.4s var(--ease), background 0.4s var(--ease), transform 0.3s var(--ease);
+      margin-bottom: 18px;
+      background: rgba(255, 255, 255, 0.015);
+      overflow: hidden;
+    }
+
+    .drop:hover, .drop.dragover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      transform: translateY(-1px);
+    }
+
+    /* Hidden file input covers the whole drop zone so any click opens the
+       picker, but is itself completely invisible (no native button shown). */
+    .drop input[type="file"] {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      cursor: pointer;
+      /* hide the native "Choose File" affordance on browsers that still draw it */
+      font-size: 0;
+      color: transparent;
+    }
+
+    .drop-text { color: var(--text-soft); font-size: 14px; text-transform: lowercase; }
+    .drop-text strong { color: var(--text); font-weight: 500; }
+
+    .file-info {
+      font-size: 13px;
+      color: var(--text);
+      margin-bottom: 18px;
+      padding: 12px 14px;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid var(--border);
+      border-radius: var(--r-sm);
+      display: none;
+      animation: fade 0.4s var(--ease);
+    }
+
+    .file-info.show { display: block; }
+    .file-info .name { font-weight: 500; text-transform: lowercase; }
+    .file-info .meta { color: var(--muted); font-size: 12px; margin-top: 2px; text-transform: lowercase; }
+
+    @keyframes fade {
+      from { opacity: 0; transform: translateY(-4px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 22px;
+    }
+
+    /* --- Waveform + trim --- */
+    .waveform-wrap {
+      margin-bottom: 22px;
+      animation: fade 0.4s var(--ease);
+    }
+    .waveform-wrap[hidden] { display: none; }
+
+    .waveform-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .trim-times {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--text-soft);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .link-btn {
+      background: none;
+      border: none;
+      color: var(--accent);
+      font-family: inherit;
+      font-size: 12px;
+      text-transform: lowercase;
+      cursor: pointer;
+      padding: 2px 4px;
+      transition: opacity 0.2s var(--ease);
+    }
+    .link-btn:hover { opacity: 0.7; }
+
+    .waveform {
+      position: relative;
+      height: 96px;
+      border-radius: var(--r-sm);
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      cursor: crosshair;
+    }
+
+    .waveform canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .dim {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: rgba(10, 8, 10, 0.62);
+      pointer-events: none;
+      transition: width 0.08s var(--ease), transform 0.4s var(--ease);
+    }
+    .dim-left  { left: 0;   width: 0; }
+    .dim-right { right: 0;  width: 0; }
+
+    .handle {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 10px;
+      margin-left: -5px;
+      cursor: ew-resize;
+      z-index: 2;
+    }
+    .handle::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 2px;
+      background: var(--accent);
+      transform: translateX(-50%);
+      box-shadow: 0 0 10px var(--accent-glow);
+      transition: background 0.4s var(--ease), box-shadow 0.4s var(--ease);
+    }
+    .handle::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 14px;
+      height: 28px;
+      background: var(--accent);
+      border-radius: 4px;
+      transform: translate(-50%, -50%);
+      box-shadow: 0 2px 10px var(--accent-glow);
+      transition: background 0.4s var(--ease), transform 0.2s var(--ease), box-shadow 0.4s var(--ease);
+    }
+    .handle:hover::after { transform: translate(-50%, -50%) scale(1.1); }
+    .handle:active::after { transform: translate(-50%, -50%) scale(0.95); }
+
+    .handle-left  { left: 0%; }
+    .handle-right { left: 100%; }
+
+    .preset {
+      position: relative;
+      padding: 9px 16px;
+      border: 1px solid var(--border-strong);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.02);
+      color: var(--text-soft);
+      cursor: pointer;
+      font-size: 13px;
+      font-family: inherit;
+      text-transform: lowercase;
+      overflow: hidden;
+      transition:
+        color 0.35s var(--ease),
+        border-color 0.4s var(--ease),
+        background 0.4s var(--ease),
+        transform 0.25s var(--ease),
+        box-shadow 0.4s var(--ease);
+      /* fade-in + slide-up on mount, staggered via --i from JS */
+      animation: presetIn 0.5s var(--ease) both;
+      animation-delay: calc(var(--i, 0) * 60ms);
+    }
+
+    @keyframes presetIn {
+      from { opacity: 0; transform: translateY(8px) scale(0.96); }
+      to   { opacity: 1; transform: translateY(0)   scale(1);    }
+    }
+
+    .preset:hover {
+      color: var(--text);
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      transform: translateY(-2px);
+      box-shadow: 0 6px 16px -6px var(--accent-glow);
+    }
+
+    .preset:active {
+      transform: translateY(0) scale(0.97);
+      transition-duration: 0.1s;
+    }
+
+    .preset.active {
+      background: var(--accent);
+      color: var(--bg-0);
+      border-color: var(--accent);
+      box-shadow: 0 4px 18px var(--accent-glow);
+      animation:
+        presetIn 0.5s var(--ease) both,
+        presetPulse 2.4s ease-in-out 0.6s infinite;
+    }
+
+    @keyframes presetPulse {
+      0%, 100% { box-shadow: 0 4px 18px var(--accent-glow); }
+      50%      { box-shadow: 0 4px 28px var(--accent-glow), 0 0 0 6px var(--accent-soft); }
+    }
+
+    /* Ripple burst on click */
+    .preset .ripple {
+      position: absolute;
+      border-radius: 50%;
+      pointer-events: none;
+      background: var(--accent);
+      opacity: 0.35;
+      transform: scale(0);
+      animation: ripple 0.6s var(--ease) forwards;
+    }
+    @keyframes ripple {
+      to { transform: scale(2.4); opacity: 0; }
+    }
+
+    .section-label {
+      font-size: 10.5px;
+      text-transform: lowercase;
+      letter-spacing: 1.2px;
+      color: var(--muted);
+      margin: 0 0 12px;
+      font-variant: small-caps;
+    }
+
+    .sliders { margin-bottom: 22px; }
+
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 12px;
+    }
+
+    .slider-row:last-child { margin-bottom: 0; }
+
+    .slider-row label {
+      font-size: 13px;
+      color: var(--text-soft);
+      min-width: 76px;
+      text-transform: lowercase;
+    }
+
+    /* --- cozy slider with custom animated thumb --- */
+    .slider-row input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      flex: 1;
+      height: 6px;
+      border-radius: 999px;
+      background: linear-gradient(
+        to right,
+        var(--accent) 0%,
+        var(--accent) var(--pos, 50%),
+        rgba(255, 255, 255, 0.08) var(--pos, 50%),
+        rgba(255, 255, 255, 0.08) 100%
+      );
+      outline: none;
+      cursor: pointer;
+      transition: background 0.4s var(--ease);
+      position: relative;
+    }
+
+    .slider-row input[type="range"]:hover {
+      box-shadow: 0 0 0 6px var(--accent-soft);
+    }
+
+    /* Hide native thumb in both engines — we draw our own via ::after,
+       positioned with `left: var(--pos)`, animated by transition. */
+    .slider-row input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 0;
+      height: 0;
+      background: transparent;
+      border: none;
+    }
+    .slider-row input[type="range"]::-moz-range-thumb {
+      width: 0;
+      height: 0;
+      background: transparent;
+      border: none;
+    }
+
+    /* Custom thumb as a pseudo-element. left animates via --pos; @property
+       makes the transition interpolate smoothly between percentages. */
+    .slider-row input[type="range"]::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: var(--pos, 50%);
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--text);
+      border: 2px solid var(--accent);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      box-shadow: 0 2px 10px var(--accent-glow), 0 0 0 0 var(--accent-soft);
+      transition:
+        left 0.55s var(--ease),
+        background 0.4s var(--ease),
+        border-color 0.4s var(--ease),
+        box-shadow 0.4s var(--ease),
+        transform 0.25s var(--ease);
+    }
+    .slider-row input[type="range"]:hover::after {
+      box-shadow: 0 2px 14px var(--accent-glow), 0 0 0 8px var(--accent-soft);
+      transform: translate(-50%, -50%) scale(1.12);
+    }
+    .slider-row input[type="range"]:active::after {
+      transform: translate(-50%, -50%) scale(1.05);
+    }
+
+    .slider-row .val {
+      font-size: 12.5px;
+      color: var(--text);
+      min-width: 64px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum";
+      transition: color 0.4s var(--ease);
+    }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+    }
+
+    /* --- Player --- */
+    .player {
+      margin-top: 4px;
+      animation: fade 0.4s var(--ease);
+    }
+    .player[hidden] { display: none; }
+
+    .player-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+      border-radius: var(--r-md);
+    }
+
+    .play-btn, .dl-btn {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      cursor: pointer;
+      border-radius: 50%;
+      transition: background 0.25s var(--ease), color 0.4s var(--ease), transform 0.2s var(--ease);
+    }
+
+    .play-btn {
+      width: 38px;
+      height: 38px;
+      background: var(--accent);
+      color: var(--bg-0);
+      box-shadow: 0 4px 14px -4px var(--accent-glow);
+    }
+    .play-btn:not(:disabled):hover { transform: scale(1.06); }
+    .play-btn:not(:disabled):active { transform: scale(0.95); }
+    .play-btn:disabled { opacity: 0.35; cursor: not-allowed; box-shadow: none; }
+
+    .dl-btn {
+      width: 36px;
+      height: 36px;
+      color: var(--text-soft);
+    }
+    .dl-btn:not(:disabled):hover {
+      background: var(--accent-soft);
+      color: var(--text);
+    }
+    .dl-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+    #rerender.spinning svg { animation: spin 0.9s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .time {
+      font-size: 12px;
+      color: var(--text-soft);
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum";
+      min-width: 38px;
+      text-align: center;
+    }
+    .time-current { text-align: right; }
+
+    .seek-wrap {
+      position: relative;
+      flex: 1;
+      height: 24px;
+      display: flex;
+      align-items: center;
+      cursor: pointer;
+      touch-action: none;
+    }
+    .seek-track {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 999px;
+      pointer-events: none;
+      transition: background 0.3s var(--ease);
+    }
+    .seek-fill {
+      position: absolute;
+      left: 0;
+      width: 0%;
+      height: 4px;
+      background: var(--accent);
+      border-radius: 999px;
+      pointer-events: none;
+      box-shadow: 0 0 8px var(--accent-glow);
+      transition: background 0.4s var(--ease), box-shadow 0.4s var(--ease);
+    }
+    .seek-thumb {
+      position: absolute;
+      left: 0%;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--text);
+      border: 2px solid var(--accent);
+      transform: translate(-50%, -50%);
+      top: 50%;
+      pointer-events: none;
+      box-shadow: 0 2px 8px var(--accent-glow);
+      transition: background 0.4s var(--ease), border-color 0.4s var(--ease), box-shadow 0.4s var(--ease);
+    }
+    .seek-wrap:hover .seek-track { background: rgba(255, 255, 255, 0.14); }
+    .seek-wrap:hover .seek-thumb { box-shadow: 0 2px 12px var(--accent-glow), 0 0 0 6px var(--accent-soft); }
+
+    .status {
+      margin-top: 16px;
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+      min-height: 16px;
+      text-transform: lowercase;
+      transition: color 0.4s var(--ease);
+    }
+
+    .progress {
+      height: 3px;
+      background: rgba(255, 255, 255, 0.06);
+      border-radius: 999px;
+      margin-top: 12px;
+      overflow: hidden;
+      display: none;
+    }
+
+    .progress.show { display: block; }
+    .progress .bar {
+      height: 100%;
+      background: var(--accent);
+      width: 0%;
+      transition: width 0.1s linear, background 0.4s var(--ease);
+      box-shadow: 0 0 12px var(--accent-glow);
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>Nightcore / Daycore</h1>
+    <p class="sub">Загрузи трек, выбери режим, скачай ремикс</p>
+
+    <div class="drop" id="drop">
+      <div class="drop-text"><strong>нажми</strong> или перетащи аудиофайл</div>
+      <input type="file" id="file" accept="audio/*" />
+    </div>
+
+    <div class="file-info" id="fileInfo">
+      <div class="name" id="fileName"></div>
+      <div class="meta" id="fileMeta"></div>
+    </div>
+
+    <div class="waveform-wrap" id="waveformWrap" hidden>
+      <div class="waveform-head">
+        <span class="section-label" style="margin: 0;">вейвформа</span>
+        <div class="trim-times">
+          <span id="trimSel">0.0 / 0.0 сек</span>
+          <button class="link-btn" id="trimReset" type="button">сброс</button>
+        </div>
+      </div>
+      <div class="waveform" id="waveform">
+        <canvas id="waveCanvas"></canvas>
+        <div class="dim dim-left"  id="dimLeft"></div>
+        <div class="dim dim-right" id="dimRight"></div>
+        <div class="handle handle-left"  id="handleLeft"  data-which="left"></div>
+        <div class="handle handle-right" id="handleRight" data-which="right"></div>
+      </div>
+    </div>
+
+    <p class="section-label">Пресеты</p>
+    <div class="presets" id="presets"></div>
+
+    <p class="section-label">Параметры</p>
+    <div class="sliders">
+      <div class="slider-row">
+        <label for="speed">Скорость</label>
+        <input type="range" id="speed" min="-2" max="2" step="0.05" value="1.1" />
+        <div class="val" id="speedVal">1.21×</div>
+      </div>
+      <div class="slider-row">
+        <label for="bass">Бас</label>
+        <input type="range" id="bass" min="-12" max="12" step="0.5" value="0" />
+        <div class="val" id="bassVal">0 дБ</div>
+      </div>
+      <div class="slider-row">
+        <label for="treble">Высокие</label>
+        <input type="range" id="treble" min="-12" max="12" step="0.5" value="0" />
+        <div class="val" id="trebleVal">0 дБ</div>
+      </div>
+      <div class="slider-row">
+        <label for="volume">Громкость</label>
+        <input type="range" id="volume" min="0" max="2" step="0.05" value="1" />
+        <div class="val" id="volumeVal">100%</div>
+      </div>
+      <div class="slider-row">
+        <label for="flanger">Флэнжер</label>
+        <input type="range" id="flanger" min="0" max="1" step="0.05" value="0" />
+        <div class="val" id="flangerVal">0%</div>
+      </div>
+    </div>
+
+    <div class="player" id="player" hidden>
+      <div class="player-row">
+        <button class="play-btn" id="playBtn" disabled aria-label="play">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path id="playIcon" d="M8 5v14l11-7z" fill="currentColor"/>
+          </svg>
+        </button>
+        <div class="time time-current" id="timeCur">0:00</div>
+        <div class="seek-wrap" id="seekWrap">
+          <div class="seek-track"></div>
+          <div class="seek-fill" id="seekFill"></div>
+          <div class="seek-thumb" id="seekThumb"></div>
+        </div>
+        <div class="time time-total" id="timeDur">0:00</div>
+        <button class="dl-btn" id="rerender" disabled aria-label="ререндер" title="ререндер">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-3.2-6.9M21 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+        <button class="dl-btn" id="download" disabled aria-label="скачать wav">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="status" id="status"></div>
+    <div class="progress" id="progress"><div class="bar" id="bar"></div></div>
+  </div>
+
+  <script>
+    // --- Presets (config from the bot) ---
+    // speed is added to 1.0: rate = 1 + speed/10
+    const PRESETS = [
+      { name: 'nightcore',     speed: 2.1, bass:  1.0, treble: -1.0, volume: 1.0, flanger: 0.0 },
+      { name: 'daycore',       speed: -1.6, bass: 3.0, treble: -2.0, volume: 1.0, flanger: 0.2 },
+      { name: 'hard nightcore', speed: 2.5, bass: 4.0, treble:  3.0, volume: 1.2, flanger: 0.0 },
+      { name: 'мини',          speed: 1.8, bass:  0.0, treble:  0.0, volume: 1.0, flanger: 0.0 },
+      { name: 'slowed',        speed: 0.0, bass:  0.0, treble:  0.0, volume: 1.0, flanger: 0.0 },
+    ];
+
+    const fileInput = document.getElementById('file');
+    const drop = document.getElementById('drop');
+    const fileInfo = document.getElementById('fileInfo');
+    const fileName = document.getElementById('fileName');
+    const fileMeta = document.getElementById('fileMeta');
+    const waveformWrap = document.getElementById('waveformWrap');
+    const waveCanvas = document.getElementById('waveCanvas');
+    const dimLeft = document.getElementById('dimLeft');
+    const dimRight = document.getElementById('dimRight');
+    const handleLeft = document.getElementById('handleLeft');
+    const handleRight = document.getElementById('handleRight');
+    const trimReset = document.getElementById('trimReset');
+    const trimSel = document.getElementById('trimSel');
+    const presetsEl = document.getElementById('presets');
+    const player = document.getElementById('player');
+    const playBtn = document.getElementById('playBtn');
+    const playIcon = document.getElementById('playIcon');
+    const dlBtn = document.getElementById('download');
+    const rerenderBtn = document.getElementById('rerender');
+    const seekWrap = document.getElementById('seekWrap');
+    const seekFill = document.getElementById('seekFill');
+    const seekThumb = document.getElementById('seekThumb');
+    const timeCur = document.getElementById('timeCur');
+    const timeDur = document.getElementById('timeDur');
+    const status = document.getElementById('status');
+    const progress = document.getElementById('progress');
+    const bar = document.getElementById('bar');
+
+    const speedSlider = document.getElementById('speed');
+    const bassSlider = document.getElementById('bass');
+    const trebleSlider = document.getElementById('treble');
+    const volumeSlider = document.getElementById('volume');
+    const flangerSlider = document.getElementById('flanger');
+    const speedVal = document.getElementById('speedVal');
+    const bassVal = document.getElementById('bassVal');
+    const trebleVal = document.getElementById('trebleVal');
+    const volumeVal = document.getElementById('volumeVal');
+    const flangerVal = document.getElementById('flangerVal');
+
+    // --- Waveform: peaks cached once, draw reuses cache ---
+    // Peaks = max(|sample|) per pixel column, computed once per (buffer, width).
+    // Drawing only repaints from cache, so changing --accent is essentially free.
+    let _peaks = null;      // Float32Array
+    let _peaksForWidth = 0; // canvas width the peaks were computed for
+    let _peaksForBuffer = null;
+    let _waveRaf = null;
+
+    function computePeaks(buffer, w) {
+      const data = buffer.getChannelData(0);
+      const peaks = new Float32Array(w);
+      const samplesPerCol = Math.max(1, Math.floor(data.length / w));
+      for (let x = 0; x < w; x++) {
+        const start = x * samplesPerCol;
+        const end = Math.min(data.length, start + samplesPerCol);
+        let peak = 0;
+        for (let i = start; i < end; i++) {
+          const v = Math.abs(data[i]);
+          if (v > peak) peak = v;
+        }
+        peaks[x] = peak;
+      }
+      _peaks = peaks;
+      _peaksForWidth = w;
+      _peaksForBuffer = buffer;
+    }
+
+    function drawWaveform() {
+      // Coalesce multiple calls per frame into a single draw.
+      if (_waveRaf) return;
+      _waveRaf = requestAnimationFrame(() => {
+        _waveRaf = null;
+        const dpr = window.devicePixelRatio || 1;
+        const rect = waveCanvas.getBoundingClientRect();
+        const w = Math.max(1, Math.floor(rect.width * dpr));
+        const h = Math.max(1, Math.floor(rect.height * dpr));
+        if (waveCanvas.width !== w)  waveCanvas.width  = w;
+        if (waveCanvas.height !== h) waveCanvas.height = h;
+
+        // If peaks are stale (width changed or no buffer), recompute.
+        if (!_peaks || _peaksForWidth !== w || _peaksForBuffer !== originalBuffer) {
+          if (originalBuffer) computePeaks(originalBuffer, w);
+        }
+        if (!_peaks) return;
+
+        const ctx = waveCanvas.getContext('2d');
+        ctx.clearRect(0, 0, w, h);
+
+        // Read current accent color fresh so it tracks --accent.
+        const accent = getComputedStyle(document.documentElement)
+          .getPropertyValue('--accent').trim() || 'hsl(270, 100%, 60%)';
+
+        // Vertical gradient: bright at center, soft at top/bottom edges.
+        const grad = ctx.createLinearGradient(0, 0, 0, h);
+        grad.addColorStop(0,   withAlpha(accent, 0.32));
+        grad.addColorStop(0.5, accent);
+        grad.addColorStop(1,   withAlpha(accent, 0.32));
+        ctx.fillStyle = grad;
+
+        const mid = h / 2;
+        for (let x = 0; x < w; x++) {
+          const barH = Math.max(1, _peaks[x] * h * 0.92);
+          ctx.fillRect(x, mid - barH / 2, 1, barH);
+        }
+      });
+    }
+
+    // Parse 'hsl(h, s%, l%)' or 'hsl(h, s%, l% / a)' and apply alpha.
+    function withAlpha(hsl, a) {
+      const m = hsl.match(/hsl\(\s*([\d.]+)\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%(?:\s*\/\s*[\d.]+)?\s*\)/);
+      if (!m) return hsl;
+      return `hsla(${m[1]}, ${m[2]}%, ${m[3]}%, ${a})`;
+    }
+
+    function applyTrimVisuals() {
+      const sl = (trim.start * 100).toFixed(2) + '%';
+      const sr = (trim.end * 100).toFixed(2) + '%';
+      handleLeft.style.left  = sl;
+      handleRight.style.left = sr;
+      // dimLeft covers [0, trim.start]; width grows from left edge.
+      // dimRight covers [trim.end, 1]; width grows from right edge.
+      dimLeft.style.width  = sl;
+      dimRight.style.width = (100 - trim.end * 100).toFixed(2) + '%';
+      if (originalBuffer) {
+        const total = originalBuffer.duration;
+        const sel = (trim.end - trim.start) * total;
+        trimSel.textContent = `${sel.toFixed(1)} / ${total.toFixed(1)} сек`;
+      }
+    }
+
+    function clampTrim() {
+      const MIN_GAP = 0.005; // ~5ms minimum selection
+      if (trim.end - trim.start < MIN_GAP) {
+        if (dragState && dragState.which === 'left')  trim.start = trim.end - MIN_GAP;
+        if (dragState && dragState.which === 'right') trim.end   = trim.start + MIN_GAP;
+      }
+      trim.start = Math.max(0, Math.min(1, trim.start));
+      trim.end   = Math.max(0, Math.min(1, trim.end));
+      if (trim.start > trim.end) [trim.start, trim.end] = [trim.end, trim.start];
+    }
+
+    function startDrag(which, e) {
+      e.preventDefault();
+      dragState = { which };
+      const move = (ev) => {
+        const rect = waveCanvas.getBoundingClientRect();
+        const x = (ev.touches ? ev.touches[0].clientX : ev.clientX) - rect.left;
+        const frac = Math.max(0, Math.min(1, x / rect.width));
+        if (which === 'left')  trim.start = frac;
+        if (which === 'right') trim.end   = frac;
+        clampTrim();
+        applyTrimVisuals();
+        // Tweak invalidates processed cache and disables download until re-render.
+        processedBuffer = null;
+        dlBtn.disabled = true;
+        setStatus('область обрезки изменена — нажми воспроизвести для обновления');
+      };
+      const up = () => {
+        dragState = null;
+        window.removeEventListener('mousemove', move);
+        window.removeEventListener('mouseup', up);
+        window.removeEventListener('touchmove', move);
+        window.removeEventListener('touchend', up);
+      };
+      window.addEventListener('mousemove', move);
+      window.addEventListener('mouseup', up);
+      window.addEventListener('touchmove', move, { passive: false });
+      window.addEventListener('touchend', up);
+    }
+    handleLeft .addEventListener('mousedown', e => startDrag('left',  e));
+    handleRight.addEventListener('mousedown', e => startDrag('right', e));
+    handleLeft .addEventListener('touchstart', e => startDrag('left',  e), { passive: false });
+    handleRight.addEventListener('touchstart', e => startDrag('right', e), { passive: false });
+
+    trimReset.addEventListener('click', () => {
+      trim = { start: 0, end: 1 };
+      applyTrimVisuals();
+      processedBuffer = null;
+      dlBtn.disabled = true;
+      setStatus('область сброшена — весь трек');
+    });
+
+    window.addEventListener('resize', () => {
+      if (originalBuffer) drawWaveform();
+    });
+
+    let originalBuffer = null;
+    let processedBuffer = null;
+    let audioCtx = null;
+    let currentSource = null;
+
+    // --- Build preset buttons ---
+    PRESETS.forEach((p, i) => {
+      const btn = document.createElement('button');
+      btn.className = 'preset';
+      btn.textContent = p.name;
+      btn.dataset.index = i;
+      btn.style.setProperty('--i', i);
+      btn.addEventListener('click', (e) => {
+        spawnRipple(btn, e);
+        applyPreset(i);
+      });
+      presetsEl.appendChild(btn);
+    });
+
+    function spawnRipple(btn, e) {
+      const rect = btn.getBoundingClientRect();
+      const size = Math.max(rect.width, rect.height);
+      const x = (e.clientX ?? rect.left + rect.width / 2) - rect.left - size / 2;
+      const y = (e.clientY ?? rect.top + rect.height / 2) - rect.top - size / 2;
+      const r = document.createElement('span');
+      r.className = 'ripple';
+      r.style.width = r.style.height = size + 'px';
+      r.style.left = x + 'px';
+      r.style.top  = y + 'px';
+      btn.appendChild(r);
+      setTimeout(() => r.remove(), 650);
+    }
+
+    // --- Slider wiring (update labels, track fill, invalidate cache) ---
+    function updateFill(slider) {
+      const min = parseFloat(slider.min);
+      const max = parseFloat(slider.max);
+      const v = parseFloat(slider.value);
+      const pct = ((v - min) / (max - min)) * 100;
+      // --pos drives both the fill gradient and the custom thumb position.
+      // CSS transition + @property animates it smoothly.
+      slider.style.setProperty('--pos', pct + '%');
+    }
+
+    // Two clean anchor colors, smoothly interpolated.
+    // Purple hsl(270, 100%, 60%)  ->  Orange hsl(25, 100%, 55%)
+    function recalcEnergy() {
+      const norm = (v, mn, mx) => (v - mn) / (mx - mn);
+      const speedN = norm(parseFloat(speedSlider.value), 0.5, 2.5);
+      const bassN = norm(parseFloat(bassSlider.value), -12, 12);
+      const trebleN = norm(parseFloat(trebleSlider.value), -12, 12);
+      const volN = parseFloat(volumeSlider.value) / 2;
+      const flgN = parseFloat(flangerSlider.value);
+      const e = Math.max(0, Math.min(1,
+        speedN * 0.4 + volN * 0.25 + bassN * 0.15 + trebleN * 0.15 + flgN * 0.05
+      ));
+      applyAccent(e);
+    }
+
+    // HSL interpolation, purple -> orange, going UP the wheel
+    // (270 -> 360 -> 25, through magenta/pink). Going the other way
+    // (270 -> 25 directly) would pass through green/yellow.
+    function applyAccent(t) {
+      // Wrap-around interpolation: 270 -> 360 (which is 0) -> 25.
+      const span = (360 - 270) + 25;            // 115 degrees total
+      const h = (270 + span * t) % 360;
+      const s = 100;
+      const l = 60 + (55 - 60) * t;             // 60% -> 55%
+      const accent = `hsl(${h.toFixed(1)}, ${s}%, ${l.toFixed(1)}%)`;
+      const glow = `hsla(${h.toFixed(1)}, ${s}%, ${l.toFixed(1)}%, 0.45)`;
+      const soft = `hsla(${h.toFixed(1)}, ${s}%, ${l.toFixed(1)}%, 0.12)`;
+      const r = document.documentElement.style;
+      r.setProperty('--accent', accent);
+      r.setProperty('--accent-glow', glow);
+      r.setProperty('--accent-soft', soft);
+      // Repaint waveform in the new color (it reads --accent on each draw).
+      if (typeof originalBuffer !== 'undefined' && originalBuffer) {
+        drawWaveform();
+      }
+    }
+
+    function wireSlider(slider, labelEl, fmt) {
+      const upd = () => {
+        labelEl.textContent = fmt(parseFloat(slider.value));
+        updateFill(slider);
+        recalcEnergy();
+      };
+      slider.addEventListener('input', () => {
+        document.querySelectorAll('.preset.active').forEach(b => b.classList.remove('active'));
+        processedBuffer = null;
+        dlBtn.disabled = true;
+        upd();
+      });
+      upd();
+    }
+    wireSlider(speedSlider, speedVal, v => (1 + v / 10).toFixed(2) + '×');
+    wireSlider(bassSlider, bassVal, v => v.toFixed(1) + ' дБ');
+    wireSlider(trebleSlider, trebleVal, v => v.toFixed(1) + ' дБ');
+    wireSlider(volumeSlider, volumeVal, v => Math.round(v * 100) + '%');
+    wireSlider(flangerSlider, flangerVal, v => Math.round(v * 100) + '%');
+
+    function applyPreset(i) {
+      const p = PRESETS[i];
+      // Set values instantly; thumb and fill animate via CSS transition
+      // on --pos (driven by @property). Color animates with the same
+      // transition on --accent.
+      const sliders = [speedSlider, bassSlider, trebleSlider, volumeSlider, flangerSlider];
+      const labels  = [speedVal, bassVal, trebleVal, volumeVal, flangerVal];
+      const fmts    = [
+        v => (1 + v / 10).toFixed(2) + '×',
+        v => v.toFixed(1) + ' дб',
+        v => v.toFixed(1) + ' дб',
+        v => Math.round(v * 100) + '%',
+        v => Math.round(v * 100) + '%',
+      ];
+      // Set .value first, then refresh labels, --pos, and energy once.
+      sliders[0].value = p.speed;
+      sliders[1].value = p.bass;
+      sliders[2].value = p.treble;
+      sliders[3].value = p.volume;
+      sliders[4].value = p.flanger;
+      for (let k = 0; k < 5; k++) {
+        labels[k].textContent = fmts[k](parseFloat(sliders[k].value));
+        updateFill(sliders[k]);
+      }
+      recalcEnergy();
+      // Re-add active class.
+      document.querySelectorAll('.preset').forEach(b => {
+        b.classList.toggle('active', parseInt(b.dataset.index) === i);
+      });
+      setStatus('пресет «' + p.name + '» применён. нажми «воспроизвести».');
+    }
+
+    // --- File handling ---
+    fileInput.addEventListener('change', e => loadFile(e.target.files[0]));
+
+    ['dragenter', 'dragover'].forEach(ev =>
+      drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('dragover'); })
+    );
+    ['dragleave', 'drop'].forEach(ev =>
+      drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('dragover'); })
+    );
+    drop.addEventListener('drop', e => {
+      const f = e.dataTransfer.files[0];
+      if (f) loadFile(f);
+    });
+
+    async function loadFile(file) {
+      if (!file || !file.type.startsWith('audio/')) {
+        setStatus('это не аудиофайл');
+        return;
+      }
+      setStatus('читаю файл…');
+      processedBuffer = null;
+      dlBtn.disabled = true;
+      stopPlayback();
+      playBtn.disabled = true;
+      timeCur.textContent = '0:00';
+      timeDur.textContent = '0:00';
+      seekFill.style.width = '0%';
+      seekThumb.style.left = '0%';
+
+      const arrayBuf = await file.arrayBuffer();
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      try {
+        originalBuffer = await ctx.decodeAudioData(arrayBuf);
+      } catch (err) {
+        setStatus('не удалось декодировать: ' + err.message);
+        ctx.close();
+        return;
+      }
+      ctx.close();
+
+      const dur = originalBuffer.duration.toFixed(1);
+      const ch = originalBuffer.numberOfChannels === 1 ? 'моно' : 'стерео';
+      fileName.textContent = file.name;
+      fileMeta.textContent = `${ch} • ${dur} сек • ${originalBuffer.sampleRate} гц`;
+      fileInfo.classList.add('show');
+      waveformWrap.hidden = false;
+      // Reset trim and draw waveform after layout settles.
+      trim = { start: 0, end: 1 };
+      // Invalidate peaks cache so the new buffer is sampled at first draw.
+      _peaks = null;
+      _peaksForBuffer = null;
+      requestAnimationFrame(() => {
+        drawWaveform();
+        applyTrimVisuals();
+      });
+      player.hidden = false;
+      playBtn.disabled = false;
+      rerenderBtn.disabled = false;
+      setStatus('готово. нажми «воспроизвести».');
+    }
+
+    // --- Build the processing graph inside a target OfflineAudioContext ---
+    function buildGraph(targetCtx) {
+      const speed = parseFloat(speedSlider.value);
+      const bass = parseFloat(bassSlider.value);
+      const treble = parseFloat(trebleSlider.value);
+      const volume = parseFloat(volumeSlider.value);
+      const flanger = parseFloat(flangerSlider.value);
+
+      const src = targetCtx.createBufferSource();
+      src.buffer = originalBuffer;
+      src.playbackRate.value = 1 + speed / 10;
+
+      const bassFilter = targetCtx.createBiquadFilter();
+      bassFilter.type = 'lowshelf';
+      bassFilter.frequency.value = 200;
+      bassFilter.gain.value = bass;
+
+      const trebleFilter = targetCtx.createBiquadFilter();
+      trebleFilter.type = 'highshelf';
+      trebleFilter.frequency.value = 3000;
+      trebleFilter.gain.value = treble;
+
+      const gainNode = targetCtx.createGain();
+      gainNode.gain.value = volume;
+
+      // Flanger: short modulated delay mixed with dry signal.
+      // depth*5ms delay, LFO at 0.3 Hz. At flanger=0 we just use dry path.
+      const dry = targetCtx.createGain();
+      const wet = targetCtx.createGain();
+      const delay = targetCtx.createDelay(0.05);
+      const lfo = targetCtx.createOscillator();
+      const lfoGain = targetCtx.createGain();
+
+      const wetAmount = flanger * 0.5;          // up to half-mix
+      wet.gain.value = wetAmount;
+      dry.gain.value = 1;
+      delay.delayTime.value = 0.002;            // base 2ms
+      lfo.frequency.value = 0.3;
+      lfoGain.gain.value = 0.003 * flanger;     // up to ±3ms modulation
+
+      lfo.connect(lfoGain);
+      lfoGain.connect(delay.delayTime);
+      lfo.start(0);
+
+      // src -> bass -> treble -> split(dry/wet) -> gain -> destination
+      src.connect(bassFilter);
+      bassFilter.connect(trebleFilter);
+      trebleFilter.connect(dry);
+      trebleFilter.connect(delay);
+      delay.connect(wet);
+      dry.connect(gainNode);
+      wet.connect(gainNode);
+      gainNode.connect(targetCtx.destination);
+
+      // Apply trim region: start at start*duration, play (end-start)*duration.
+      const startTime = originalBuffer.duration * trim.start;
+      const playLen   = originalBuffer.duration * (trim.end - trim.start);
+      if (playLen > 0 && isFinite(playLen)) {
+        src.start(0, startTime, playLen);
+      } else {
+        src.start(0);
+      }
+      return src;
+    }
+
+    // --- Render offline ---
+    async function renderRemix() {
+      setStatus('рендерю ремикс…');
+      progress.classList.add('show');
+      bar.style.width = '0%';
+
+      const rate = 1 + parseFloat(speedSlider.value) / 10;
+      // Account for trim region: only render the selected slice.
+      const trimLenSamples = Math.max(1,
+        Math.floor(originalBuffer.length * (trim.end - trim.start))
+      );
+      const targetCtx = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(
+        originalBuffer.numberOfChannels,
+        Math.ceil(trimLenSamples / rate) + 1024,
+        originalBuffer.sampleRate
+      );
+
+      buildGraph(targetCtx);
+
+      let stop = false;
+      const tick = () => {
+        if (stop) return;
+        const p = bar.style.width ? parseFloat(bar.style.width) : 0;
+        const next = Math.min(p + 2 + Math.random() * 4, 92);
+        bar.style.width = next + '%';
+        if (next < 92) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+
+      const rendered = await targetCtx.startRendering();
+      stop = true;
+      bar.style.width = '100%';
+      setTimeout(() => progress.classList.remove('show'), 300);
+
+      processedBuffer = rendered;
+      dlBtn.disabled = false;
+      setStatus('готово. можно воспроизвести или скачать.');
+    }
+
+    // --- Playback: play / pause / seek ---
+    // playState: 'idle' | 'playing' | 'paused'
+    // currentOffset: where in the processed buffer the playhead is, in seconds.
+    //   Source: in 'paused', it's the last known position; in 'playing', it's
+    //   derived live as audioCtx.currentTime - startedAt.
+    let playState = 'idle';
+    let currentOffset = 0;
+    let startedAt = 0;       // audioCtx.currentTime when currentSource started
+    let seekRaf = null;
+
+    function setIcon(playing) {
+      // Pause icon (two bars) vs play icon (triangle).
+      playIcon.setAttribute('d', playing
+        ? 'M6 5h4v14H6zM14 5h4v14h-4z'
+        : 'M8 5v14l11-7z');
+    }
+
+    function fmtTime(sec) {
+      if (!isFinite(sec) || sec < 0) sec = 0;
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return m + ':' + String(s).padStart(2, '0');
+    }
+
+    function updateSeekUI() {
+      if (!processedBuffer) return;
+      const total = processedBuffer.duration;
+      const cur = currentOffset;
+      const pct = total > 0 ? Math.min(100, (cur / total) * 100) : 0;
+      seekFill.style.width = pct + '%';
+      seekThumb.style.left = pct + '%';
+      timeCur.textContent = fmtTime(cur);
+    }
+
+    function tickSeek() {
+      if (playState === 'playing' && audioCtx && currentSource) {
+        currentOffset = (audioCtx.currentTime - startedAt) + (currentOffsetAtStart || 0);
+        updateSeekUI();
+      }
+      seekRaf = requestAnimationFrame(tickSeek);
+    }
+    seekRaf = requestAnimationFrame(tickSeek);
+
+    // Per-playback offset remembered across pause/resume.
+    let currentOffsetAtStart = 0;
+
+    function startSourceAt(offSec) {
+      // Play the already-rendered processedBuffer. The remix (preset, speed,
+      // bass/treble/volume/flanger) is baked into processedBuffer; we just
+      // stream it from `offSec` to the end.
+      const remaining = Math.max(0, processedBuffer.duration - offSec);
+      if (remaining <= 0) {
+        playState = 'idle';
+        currentOffset = 0;
+        updateSeekUI();
+        setIcon(false);
+        setStatus('конец трека');
+        return;
+      }
+      const src = audioCtx.createBufferSource();
+      src.buffer = processedBuffer;
+      src.connect(audioCtx.destination);
+      src.start(0, offSec, remaining);
+      currentSource = src;
+      startedAt = audioCtx.currentTime;
+      currentOffsetAtStart = offSec;
+      src.onended = () => {
+        if (currentSource === src) {
+          currentSource = null;
+          playState = 'idle';
+          currentOffset = 0;
+          setIcon(false);
+          updateSeekUI();
+          setStatus('готово');
+        }
+      };
+    }
+
+    playBtn.addEventListener('click', async () => {
+      if (!originalBuffer) return;
+      if (!processedBuffer) await renderRemix();
+      timeDur.textContent = fmtTime(processedBuffer.duration);
+
+      if (playState === 'playing') {
+        // Pause: capture offset, stop source, keep context alive.
+        if (currentSource) {
+          currentOffset = (audioCtx.currentTime - startedAt) + currentOffsetAtStart;
+          try { currentSource.stop(); } catch (e) {}
+          currentSource = null;
+        }
+        playState = 'paused';
+        setIcon(false);
+        setStatus('пауза');
+        updateSeekUI();
+        return;
+      }
+
+      if (playState === 'paused') {
+        // Resume from currentOffset.
+        startSourceAt(currentOffset);
+        playState = 'playing';
+        setIcon(true);
+        setStatus('▶ играет…');
+        return;
+      }
+
+      // idle: start from beginning.
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      currentOffset = 0;
+      startSourceAt(0);
+      playState = 'playing';
+      setIcon(true);
+      setStatus('▶ играет…');
+    });
+
+    // --- Seek bar: click and drag ---
+    function seekFromX(clientX) {
+      if (!processedBuffer) return;
+      const rect = seekWrap.getBoundingClientRect();
+      const x = clientX - rect.left;
+      const frac = Math.max(0, Math.min(1, x / rect.width));
+      const target = frac * processedBuffer.duration;
+      const wasPlaying = playState === 'playing';
+      if (currentSource) {
+        try { currentSource.stop(); } catch (e) {}
+        currentSource = null;
+      }
+      currentOffset = target;
+      updateSeekUI();
+      if (wasPlaying) {
+        startSourceAt(target);
+        playState = 'playing';
+        setIcon(true);
+      } else {
+        playState = 'paused';
+        setIcon(false);
+      }
+    }
+
+    let seekDragging = false;
+    seekWrap.addEventListener('mousedown', e => {
+      if (!processedBuffer) return;
+      seekDragging = true;
+      seekFromX(e.clientX);
+    });
+    window.addEventListener('mousemove', e => {
+      if (seekDragging) seekFromX(e.clientX);
+    });
+    window.addEventListener('mouseup', () => { seekDragging = false; });
+
+    seekWrap.addEventListener('touchstart', e => {
+      if (!processedBuffer) return;
+      seekDragging = true;
+      seekFromX(e.touches[0].clientX);
+      e.preventDefault();
+    }, { passive: false });
+    window.addEventListener('touchmove', e => {
+      if (seekDragging && e.touches[0]) seekFromX(e.touches[0].clientX);
+    }, { passive: true });
+    window.addEventListener('touchend', () => { seekDragging = false; });
+
+    function stopPlayback() {
+      if (currentSource) {
+        try { currentSource.stop(); } catch (e) {}
+        currentSource = null;
+      }
+      if (audioCtx) {
+        audioCtx.close();
+        audioCtx = null;
+      }
+      playState = 'idle';
+      currentOffset = 0;
+      setIcon(false);
+      updateSeekUI();
+    }
+
+    // --- Download as WAV ---
+    dlBtn.addEventListener('click', async () => {
+      if (!processedBuffer) await renderRemix();
+      setStatus('кодирую wav…');
+      const wav = audioBufferToWav(processedBuffer);
+      const blob = new Blob([wav], { type: 'audio/wav' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const origName = (fileName.textContent || 'remix').replace(/\.[^.]+$/, '');
+      const active = document.querySelector('.preset.active');
+      const suffix = active ? active.textContent.replace(/\s+/g, '-') : 'remix';
+      a.href = url;
+      a.download = `${origName}-${suffix}.wav`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setStatus('Скачано: ' + a.download);
+    });
+
+    // --- Rerender button: force a fresh render with current parameters ---
+    rerenderBtn.addEventListener('click', async () => {
+      if (!originalBuffer) return;
+      // Stop any in-progress playback so the new buffer takes over cleanly.
+      const wasPlaying = playState === 'playing';
+      if (currentSource) {
+        try { currentSource.stop(); } catch (e) {}
+        currentSource = null;
+      }
+      if (audioCtx) {
+        audioCtx.close();
+        audioCtx = null;
+      }
+      playState = 'idle';
+      currentOffset = 0;
+      setIcon(false);
+      updateSeekUI();
+
+      // Invalidate cache and re-render.
+      processedBuffer = null;
+      dlBtn.disabled = true;
+      rerenderBtn.disabled = true;
+      rerenderBtn.classList.add('spinning');
+      await renderRemix();
+      rerenderBtn.classList.remove('spinning');
+      rerenderBtn.disabled = false;
+      timeDur.textContent = fmtTime(processedBuffer.duration);
+      setStatus('ререндер готов. нажми play.');
+
+      if (wasPlaying) {
+        // Resume playback from the start of the freshly rendered buffer.
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        startSourceAt(0);
+        playState = 'playing';
+        setIcon(true);
+        setStatus('▶ играет…');
+      }
+    });
+
+    function setStatus(msg) { status.textContent = msg; }
+
+    // --- Minimal WAV encoder (16-bit PCM, any channel count) ---
+    function audioBufferToWav(buffer) {
+      const numCh = buffer.numberOfChannels;
+      const sampleRate = buffer.sampleRate;
+      const numFrames = buffer.length;
+      const bytesPerSample = 2;
+      const blockAlign = numCh * bytesPerSample;
+      const byteRate = sampleRate * blockAlign;
+      const dataSize = numFrames * blockAlign;
+      const ab = new ArrayBuffer(44 + dataSize);
+      const view = new DataView(ab);
+
+      const writeStr = (off, s) => {
+        for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i));
+      };
+
+      writeStr(0, 'RIFF');
+      view.setUint32(4, 36 + dataSize, true);
+      writeStr(8, 'WAVE');
+      writeStr(12, 'fmt ');
+      view.setUint32(16, 16, true);          // PCM chunk size
+      view.setUint16(20, 1, true);           // format = PCM
+      view.setUint16(22, numCh, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, byteRate, true);
+      view.setUint16(32, blockAlign, true);
+      view.setUint16(34, 16, true);          // bits per sample
+      writeStr(36, 'data');
+      view.setUint32(40, dataSize, true);
+
+      // Interleave channels
+      const channels = [];
+      for (let c = 0; c < numCh; c++) channels.push(buffer.getChannelData(c));
+      let off = 44;
+      for (let i = 0; i < numFrames; i++) {
+        for (let c = 0; c < numCh; c++) {
+          let s = Math.max(-1, Math.min(1, channels[c][i]));
+          s = s < 0 ? s * 0x8000 : s * 0x7fff;
+          view.setInt16(off, s, true);
+          off += 2;
+        }
+      }
+      return ab;
+    }
+  </script>
+</body>
+</html>
